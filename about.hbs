@@ -1,0 +1,42 @@
+PART 1: RUST CRATES IN THE kutup-home BINARY
+============================================
+
+Crates under the Mozilla Public License 2.0
+-------------------------------------------
+
+Crates used unmodified under MPL-2.0, with the address of their source code (also available
+from https://crates.io under the same name and version). An empty list means there are none:
+
+{{#each licenses}}
+{{#if (eq id "MPL-2.0")}}
+{{#each used_by}}
+  - {{crate.name}} {{crate.version}}: {{#if crate.repository}}{{{crate.repository}}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}
+{{/each}}
+{{/if}}
+{{/each}}
+
+Overview
+--------
+
+{{#each overview}}
+{{#unless (eq id "AGPL-3.0-only")}}
+  - {{{name}}} ({{id}}): {{count}}
+{{/unless}}
+{{/each}}
+
+Licence texts
+-------------
+{{#each licenses}}
+{{#unless (eq id "AGPL-3.0-only")}}
+
+--------------------------------------------------------------------------------
+{{{name}}} ({{id}})
+
+Used by:
+{{#each used_by}}
+  - {{crate.name}} {{crate.version}}: {{#if crate.repository}}{{{crate.repository}}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}
+{{/each}}
+
+{{{text}}}
+{{/unless}}
+{{/each}}
