@@ -1,0 +1,50 @@
+# kutup-home configuration (default path /etc/kutup-home/config.toml, or pass the path as first argument).
+
+listen = "0.0.0.0:8080"                 # default 127.0.0.1:8080
+db = "/var/lib/kutup-home/kutup-home.db"
+title = "Home"
+static_dir = "/usr/local/share/kutup-home/web"   # built frontend (web/dist); omit to serve only /api
+check_interval_secs = 60                # >= 10
+check_timeout_secs = 5                  # < check_interval_secs
+retention_days = 14                     # check history kept in SQLite
+
+# Each [[group]]
+name = "Infrastructure"
+
+[[group.service]]
+name = "NAS"
+desc = "Storage"
+url = "https://nas.example.com"
+
+[[group.service]]
+name = "Server 2"
+desc = "Often off"
+url = "https://server2.example.com:8443"
+optional = true
+
+[[group]]
+name = "Network"
+
+[[group.service]]
+name = "Router"
+url = "https://192.0.2.1"
+insecure = true
+
+[[group.service]]
+name = "Registrar"
+desc = "External"
+url = "https://dash.example.net"
+check = "none"
+
+[[group]]
+name = "Services"
+
+[[group.service]]
+name = "Media"
+url = "https://media.example.com"
+
+[[group.service]]
+name = "Git"
+desc = "SSH reachable?"
+url = "https://git.example.com"
+check = "tcp:192.0.2.10:22"
