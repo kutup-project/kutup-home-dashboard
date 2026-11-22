@@ -1,14 +1,23 @@
-# kutup-home configuration (default path /etc/kutup-home/config.toml, or pass the path as first argument).
+# kutup-home configuration. Path: first command-line argument, else $KUTUP_HOME_CONFIG, else
+# /etc/kutup-home/config.toml. Unknown keys are refused. The values below fit the systemd unit
+# in deploy/; the defaults (used when a key is left out) are noted where they differ.
 
-listen = "0.0.0.0:8080"                 # default 127.0.0.1:8080
-db = "/var/lib/kutup-home/kutup-home.db"
-title = "Home"
-static_dir = "/usr/local/share/kutup-home/web"   # built frontend (web/dist); omit to serve only /api
-check_interval_secs = 60                # >= 10
-check_timeout_secs = 5                  # < check_interval_secs
-retention_days = 14                     # check history kept in SQLite
+listen = "0.0.0.0:8080"                 # default "127.0.0.1:8080"
+db = "/var/lib/kutup-home/kutup-home.db"         # SQLite file, created at start (this is the default)
+title = "Home"                          # page title (default "Home")
+static_dir = "/usr/local/share/kutup-home/web"   # built frontend (web/dist); no default: leave out to serve only /api
+check_interval_secs = 60                # default 60, must be >= 10
+check_timeout_secs = 5                  # default 5, must be > 0 and < check_interval_secs
+retention_days = 14                     # default 14; older check results are deleted from SQLite
 
-# Each [[group]]
+# Each [[group]] is a titled section of cards; each [[group.service]] below it is one card.
+# Service keys: name (required, unique), url (link of the card), desc, check, optional, insecure.
+# check: left out or "http" = GET url (up when the status is below 500, redirects are not followed);
+#        "none" = link only; "tcp:host:port" = TCP connect; a full http(s) URL = GET that URL instead.
+# optional = true: a machine that is often off on purpose, shown grey instead of red when down.
+# insecure = true: accept an invalid or self-signed TLS certificate for the check.
+
+[[group]]
 name = "Infrastructure"
 
 [[group.service]]

@@ -233,6 +233,17 @@ mod tests {
         assert!(parse(noport).is_err());
     }
 
+    /// The shipped example must stay loadable as it is.
+    #[test]
+    fn example_config_loads() {
+        let path = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/config.example.toml"));
+        let cfg = load(path).unwrap();
+        assert_eq!(cfg.groups.len(), 3);
+        assert_eq!(cfg.services().count(), 6);
+        assert_eq!(cfg.targets().len(), 5, "\"Registrar\" has check = \"none\"");
+        assert!(cfg.static_dir.is_some());
+    }
+
     #[test]
     fn slugs() {
         assert_eq!(slug("Media Server"), "media-server");
