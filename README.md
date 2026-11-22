@@ -35,7 +35,7 @@ scripts/     generator for THIRD-PARTY-LICENSES
 
 ## Requirements
 
-- Rust 1.88 or newer (`rust-version` in `Cargo.toml`; edition 2024; install it with rustup where
+- Rust 1.94 or newer (`rust-version` in `Cargo.toml`; edition 2024; install it with rustup where
   the distribution's package is older) and a C compiler (SQLite is compiled in). For the static
   musl build also the target (`rustup target add x86_64-unknown-linux-musl`) and a musl C
   compiler (`musl-tools` on Debian).

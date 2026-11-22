@@ -165,4 +165,63 @@ mod tests {
 
         assert_eq!(prune(&pool, now - 86_400).await.unwrap(), 1);
     }
+
+    /// A database written by the previous sqlx line (0.8.6, at commit 8299254: two rounds of
+    /// checks) must open as it is: the applied migration still matches its recorded checksum
+    /// and the rows read back.
+    #[tokio::test]
+    async fn opens_a_database_written_with_sqlx_0_8() {
+        let dir = std::env::temp_dir().join(format!("kutup-home-sqlx08-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("old.db");
+
+        let raw = SqlitePoolOptions::new()
+            .max_connections(1)
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(&path)
+                    .create_if_missing(true),
+            )
+            .await
+            .unwrap();
+        sqlx::raw_sql(include_str!("../tests/fixtures/sqlx-0.8.sql"))
+            .execute(&raw)
+            .await
+            .unwrap();
+        raw.close().await;
+
+        let pool = open(&path).await.expect("migrations validate");
+        let applied: Vec<(i64, bool)> =
+            sqlx::query_as("SELECT version, success FROM _sqlx_migrations ORDER BY version")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(applied, vec![(1, true)], "nothing re-applied");
+
+        let mut latest = latest(&pool).await.unwrap();
+        latest.sort_by(|a, b| a.service.cmp(&b.service));
+        assert_eq!(latest.len(), 2);
+        let (down, up) = (&latest[0], &latest[1]);
+        assert_eq!(
+            (down.service.as_str(), down.ts, down.up),
+            ("down", 1795370146, false)
+        );
+        assert_eq!(
+            (down.latency_ms, down.detail.as_deref()),
+            (None, Some("connection refused"))
+        );
+        assert_eq!(
+            (up.up, up.latency_ms, up.detail.as_deref()),
+            (true, Some(1), Some("HTTP 200"))
+        );
+        let uptime = uptime_since(&pool, 0).await.unwrap();
+        assert_eq!((uptime["up"], uptime["down"]), (1.0, 0.0));
+
+        // and it stays writable
+        insert(&pool, &[row("up", 1795370156, true)]).await.unwrap();
+        assert_eq!(prune(&pool, 1795370140).await.unwrap(), 2);
+        pool.close().await;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
