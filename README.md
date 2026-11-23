@@ -9,7 +9,7 @@ needs nothing from the others. The repository is called `kutup-home-dashboard`; 
 package and its paths are called `kutup-home`.
 
 > **Status:** the dashboard was folded into
-> [kutup-home-accounts](https://github.com/kutupbt/kutup-home-accounts) (`src/dashboard.rs`), where
+> [kutup-home-account](https://github.com/kutupbt/kutup-home-account) (`src/dashboard.rs`), where
 > it is shown after Kutup sign-in and filtered by the viewer's groups. This repository is kept as
 > the standalone version, without sign-in. It is kept working, but gets no new features.
 > Version 0.1.0; there are no packaged releases, build it from source.
