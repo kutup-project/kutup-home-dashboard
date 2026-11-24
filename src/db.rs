@@ -14,7 +14,12 @@ pub struct CheckRow {
     pub ts: i64,
     pub up: bool,
     pub latency_ms: Option<i64>,
+    /// English wording of what the check found ("HTTP 200", "timeout"), for logs and older rows.
     pub detail: Option<String>,
+    /// Stable code of the finding, translated by the web interface (`checks.<code>`).
+    pub code: Option<String>,
+    /// Named values the translation uses (`{"status": 503}`).
+    pub params: Option<serde_json::Value>,
 }
 
 pub async fn open(path: &Path) -> anyhow::Result<SqlitePool> {
@@ -39,13 +44,16 @@ pub async fn insert(pool: &SqlitePool, rows: &[CheckRow]) -> sqlx::Result<()> {
     let mut tx = pool.begin().await?;
     for r in rows {
         sqlx::query(
-            "INSERT INTO checks (service, ts, up, latency_ms, detail) VALUES (?, ?, ?, ?, ?)",
+            "INSERT INTO checks (service, ts, up, latency_ms, detail, code, params)
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(&r.service)
         .bind(r.ts)
         .bind(r.up)
         .bind(r.latency_ms)
         .bind(&r.detail)
+        .bind(&r.code)
+        .bind(r.params.as_ref().map(|p| p.to_string()))
         .execute(&mut *tx)
         .await?;
     }
@@ -54,9 +62,17 @@ pub async fn insert(pool: &SqlitePool, rows: &[CheckRow]) -> sqlx::Result<()> {
 
 /// Latest check per service (used to fill the status right after a restart).
 pub async fn latest(pool: &SqlitePool) -> sqlx::Result<Vec<CheckRow>> {
-    type Row = (String, i64, bool, Option<i64>, Option<String>);
+    type Row = (
+        String,
+        i64,
+        bool,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT c.service, c.ts, c.up, c.latency_ms, c.detail FROM checks c
+        "SELECT c.service, c.ts, c.up, c.latency_ms, c.detail, c.code, c.params FROM checks c
          JOIN (SELECT service, MAX(ts) AS ts FROM checks GROUP BY service) m
            ON m.service = c.service AND m.ts = c.ts",
     )
@@ -64,13 +80,17 @@ pub async fn latest(pool: &SqlitePool) -> sqlx::Result<Vec<CheckRow>> {
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(service, ts, up, latency_ms, detail)| CheckRow {
-            service,
-            ts,
-            up,
-            latency_ms,
-            detail,
-        })
+        .map(
+            |(service, ts, up, latency_ms, detail, code, params)| CheckRow {
+                service,
+                ts,
+                up,
+                latency_ms,
+                detail,
+                code,
+                params: params.and_then(|p| serde_json::from_str(&p).ok()),
+            },
+        )
         .collect())
 }
 
@@ -125,6 +145,8 @@ mod tests {
             up,
             latency_ms: Some(5),
             detail: None,
+            code: None,
+            params: None,
         }
     }
 
@@ -163,6 +185,18 @@ mod tests {
         let a = latest.iter().find(|r| r.service == "a").unwrap();
         assert!(!a.up && a.ts == now);
 
+        let finding = CheckRow {
+            detail: Some("HTTP 503".into()),
+            code: Some("http_status".into()),
+            params: Some(serde_json::json!({ "status": 503 })),
+            ..row("c", now, false)
+        };
+        insert(&pool, &[finding]).await.unwrap();
+        let latest = super::latest(&pool).await.unwrap();
+        let c = latest.iter().find(|r| r.service == "c").unwrap();
+        assert_eq!(c.code.as_deref(), Some("http_status"));
+        assert_eq!(c.params, Some(serde_json::json!({ "status": 503 })));
+
         assert_eq!(prune(&pool, now - 86_400).await.unwrap(), 1);
     }
 
@@ -197,7 +231,11 @@ mod tests {
                 .fetch_all(&pool)
                 .await
                 .unwrap();
-        assert_eq!(applied, vec![(1, true)], "nothing re-applied");
+        assert_eq!(
+            applied,
+            vec![(1, true), (2, true)],
+            "only the new migration applied"
+        );
 
         let mut latest = latest(&pool).await.unwrap();
         latest.sort_by(|a, b| a.service.cmp(&b.service));
@@ -211,6 +249,8 @@ mod tests {
             (down.latency_ms, down.detail.as_deref()),
             (None, Some("connection refused"))
         );
+        // written before codes existed: the interface falls back to the English detail
+        assert_eq!((&down.code, &down.params), (&None, &None));
         assert_eq!(
             (up.up, up.latency_ms, up.detail.as_deref()),
             (true, Some(1), Some("HTTP 200"))

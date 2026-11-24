@@ -10,6 +10,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from './dropdown-menu'
+import { LanguageSubmenu } from './language-menu'
 import { ThemeToggle } from './theme-toggle'
 
 function initials(name: string): string {
@@ -70,6 +71,7 @@ export function UserMenu({
           <span className="text-sm text-muted-foreground">{t('shell.appearance')}</span>
           <ThemeToggle onChrome={false} />
         </div>
+        <LanguageSubmenu />
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onSignOut}>
           <LogOut />

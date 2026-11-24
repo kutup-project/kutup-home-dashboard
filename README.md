@@ -141,6 +141,23 @@ Check types (`check`):
 Environment: `KUTUP_HOME_CONFIG` (config path), `RUST_LOG` (log filter, default
 `kutup_home=info,tower_http=warn`).
 
+## Languages
+
+The web interface ships English and Turkish and follows the browser until someone picks a
+language in the language menu (the choice is kept per browser, in local storage and in the
+`kutup-lang` cookie, the same key as the other Kutup Home apps). Adding a language:
+
+1. `web/src/locales/<code>.ts`: a copy of `en.ts` translated, typed `Messages`; the compiler
+   lists every text that is missing.
+2. One line in `web/src/languages.ts` (code, name in the language itself, Intl locale).
+
+The server writes no pages and no texts of its own except what a check found. `/api/status`
+sends that with a stable `code` next to the English `detail`
+(`{"detail": "HTTP 503", "code": "http_status", "params": {"status": 503}}`); the interface
+shows `checks.<code>` from the locale files and falls back to the English text (results stored
+before codes existed have none). `cargo test` fails when the server can report a code that
+`en.ts` has no text for.
+
 ## Security
 
 Please report vulnerabilities privately, see [SECURITY.md](SECURITY.md).

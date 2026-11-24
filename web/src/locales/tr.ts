@@ -44,4 +44,16 @@ export const tr: Messages = {
     noData: '{{time}}: veri yok',
     hourUp: '{{time}}: %{{percent}} açık',
   },
+  checks: {
+    http_status: 'HTTP {{status}}',
+    port_open: 'port açık',
+    timeout: 'zaman aşımı',
+    connection_refused: 'bağlantı reddedildi',
+    host_unreachable: 'sunucuya ulaşılamıyor',
+    network_unreachable: 'ağa ulaşılamıyor',
+    connection_failed: 'bağlantı kurulamadı',
+    tls_certificate: 'TLS sertifika hatası',
+    request_failed: 'istek başarısız',
+    not_checked: 'denetlenmiyor',
+  },
 }

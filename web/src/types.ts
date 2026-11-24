@@ -24,7 +24,11 @@ export interface ServiceStatus {
   state: State
   latency_ms: number | null
   checked_at: number | null
+  /** The server's English wording of what the last check found. */
   detail: string | null
+  /** Its stable code (`checks.<code>` in the locale files); null for checks stored before codes. */
+  code: string | null
+  params: Record<string, unknown> | null
   uptime_24h: number | null
   hourly: (number | null)[]
 }

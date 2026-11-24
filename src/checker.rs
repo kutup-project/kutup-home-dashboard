@@ -3,6 +3,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
+use serde_json::{Map, Value};
 use sqlx::SqlitePool;
 use tokio::net::TcpStream;
 use tokio::sync::RwLock;
@@ -19,6 +20,8 @@ pub struct Status {
     pub latency_ms: Option<i64>,
     pub checked_at: Option<i64>,
     pub detail: Option<String>,
+    pub code: Option<String>,
+    pub params: Option<Value>,
     pub uptime_24h: Option<f64>,
     pub hourly: Vec<Option<f64>>,
 }
@@ -105,6 +108,8 @@ async fn restore(pool: &SqlitePool, status: &SharedStatus) -> anyhow::Result<()>
         s.latency_ms = r.latency_ms;
         s.checked_at = Some(r.ts);
         s.detail = r.detail;
+        s.code = r.code;
+        s.params = r.params;
     }
     drop(map);
     refresh_stats(pool, status, now()).await
@@ -139,6 +144,8 @@ async fn round(
             s.latency_ms = r.latency_ms;
             s.checked_at = Some(r.ts);
             s.detail = r.detail.clone();
+            s.code = r.code.clone();
+            s.params = r.params.clone();
         }
     }
     refresh_stats(pool, status, now()).await?;
@@ -161,10 +168,37 @@ async fn refresh_stats(pool: &SqlitePool, status: &SharedStatus, now: i64) -> an
     Ok(())
 }
 
+/// What one check found.
+///
+/// `code` is stable and is what the web interface shows, translated (`checks.<code>` in its
+/// locale files); `text` is the English wording for the database, logs and API clients; `params`
+/// are named values a translation may use (`{{status}}`). A new finding needs a new code and an
+/// entry in every locale file, and nothing else.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Finding {
+    pub code: &'static str,
+    pub text: String,
+    pub params: Map<String, Value>,
+}
+
+impl Finding {
+    fn new(code: &'static str, text: impl Into<String>) -> Self {
+        Finding {
+            code,
+            text: text.into(),
+            params: Map::new(),
+        }
+    }
+    fn param(mut self, name: &str, value: impl Into<Value>) -> Self {
+        self.params.insert(name.into(), value.into());
+        self
+    }
+}
+
 async fn probe(clients: &Clients, t: &Target, limit: Duration) -> CheckRow {
     let ts = now();
     let start = Instant::now();
-    let result: Result<String, String> = match &t.check {
+    let result: Result<Finding, Finding> = match &t.check {
         Check::Http(url) => {
             let client = if t.insecure {
                 &clients.insecure
@@ -173,49 +207,119 @@ async fn probe(clients: &Clients, t: &Target, limit: Duration) -> CheckRow {
             };
             match timeout(limit, client.get(url).send()).await {
                 Ok(Ok(resp)) if resp.status().is_server_error() => {
-                    Err(format!("HTTP {}", resp.status().as_u16()))
+                    Err(http_status(resp.status().as_u16()))
                 }
-                Ok(Ok(resp)) => Ok(format!("HTTP {}", resp.status().as_u16())),
+                Ok(Ok(resp)) => Ok(http_status(resp.status().as_u16())),
                 Ok(Err(e)) => {
                     debug!(service = %t.key, "http check error: {e:?}");
                     Err(http_error(&e))
                 }
-                Err(_) => Err("timeout".into()),
+                Err(_) => Err(Finding::new("timeout", "timeout")),
             }
         }
         Check::Tcp(addr) => match timeout(limit, TcpStream::connect(addr.as_str())).await {
-            Ok(Ok(_)) => Ok("port open".into()),
-            Ok(Err(e)) => Err(e.kind().to_string()),
-            Err(_) => Err("timeout".into()),
+            Ok(Ok(_)) => Ok(Finding::new("port_open", "port open")),
+            Ok(Err(e)) => Err(tcp_error(&e)),
+            Err(_) => Err(Finding::new("timeout", "timeout")),
         },
-        Check::None => Err("not checked".into()),
+        Check::None => Err(Finding::new("not_checked", "not checked")),
     };
     let latency_ms = Some(start.elapsed().as_millis() as i64);
-    let (up, detail) = match result {
-        Ok(d) => (true, d),
-        Err(d) => (false, d),
+    let (up, finding) = match result {
+        Ok(f) => (true, f),
+        Err(f) => (false, f),
     };
     CheckRow {
         service: t.key.clone(),
         ts,
         up,
         latency_ms: up.then_some(latency_ms).flatten(),
-        detail: Some(detail),
+        detail: Some(finding.text),
+        code: Some(finding.code.into()),
+        params: (!finding.params.is_empty()).then_some(Value::Object(finding.params)),
     }
 }
 
-fn http_error(e: &reqwest::Error) -> String {
+fn http_status(status: u16) -> Finding {
+    Finding::new("http_status", format!("HTTP {status}")).param("status", status)
+}
+
+fn http_error(e: &reqwest::Error) -> Finding {
     if e.is_timeout() {
-        "timeout".into()
+        Finding::new("timeout", "timeout")
     } else if e.is_connect() {
         // includes refused, unreachable and TLS/certificate failures
         let text = format!("{e:?}").to_lowercase();
         if text.contains("certificate") {
-            "TLS certificate error".into()
+            Finding::new("tls_certificate", "TLS certificate error")
         } else {
-            "connection failed".into()
+            Finding::new("connection_failed", "connection failed")
         }
     } else {
-        "request failed".into()
+        Finding::new("request_failed", "request failed")
+    }
+}
+
+fn tcp_error(e: &std::io::Error) -> Finding {
+    use std::io::ErrorKind;
+    let text = e.kind().to_string();
+    match e.kind() {
+        ErrorKind::ConnectionRefused => Finding::new("connection_refused", text),
+        ErrorKind::HostUnreachable => Finding::new("host_unreachable", text),
+        ErrorKind::NetworkUnreachable => Finding::new("network_unreachable", text),
+        ErrorKind::TimedOut => Finding::new("timeout", text),
+        _ => Finding::new("connection_failed", text),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn findings_carry_code_text_and_params() {
+        let f = http_status(503);
+        assert_eq!((f.code, f.text.as_str()), ("http_status", "HTTP 503"));
+        assert_eq!(
+            Value::Object(f.params),
+            serde_json::json!({ "status": 503 })
+        );
+        let refused = std::io::Error::from(std::io::ErrorKind::ConnectionRefused);
+        assert_eq!(tcp_error(&refused).code, "connection_refused");
+        let other = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
+        assert_eq!(tcp_error(&other).code, "connection_failed");
+    }
+
+    #[test]
+    fn every_check_code_has_a_text_in_the_web_interface() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut codes = std::collections::BTreeSet::new();
+        for e in std::fs::read_dir(root.join("src")).unwrap() {
+            let p = e.unwrap().path();
+            if p.extension().is_some_and(|x| x == "rs") {
+                let text = std::fs::read_to_string(&p).unwrap();
+                let call = "Finding::new(\"";
+                for (i, _) in text.match_indices(call) {
+                    let rest = &text[i + call.len()..];
+                    let code = &rest[..rest.find('"').unwrap()];
+                    if !code.is_empty() && code.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+                    {
+                        codes.insert(code.to_string());
+                    }
+                }
+            }
+        }
+        assert!(codes.len() >= 10, "found only {codes:?}");
+        let en = std::fs::read_to_string(root.join("web/src/locales/en.ts")).unwrap();
+        let start = en.find("  checks: {").expect("checks section in en.ts");
+        let section = &en[start..start + en[start..].find("\n  },").unwrap()];
+        let missing: Vec<_> = codes
+            .iter()
+            .filter(|c| !section.contains(&format!("\n    {c}: ")))
+            .collect();
+        assert!(
+            missing.is_empty(),
+            "no text in web/src/locales/en.ts for: {missing:?}"
+        );
     }
 }

@@ -10,7 +10,7 @@ import { Badge } from './ui/components/badge'
 import { Card } from './ui/components/card'
 import { Input } from './ui/components/input'
 import { EmptyState, LoadingPanel } from './ui/components/states'
-import { LocaleToggle } from './ui/components/locale-toggle'
+import { LanguageMenu } from './ui/components/language-menu'
 import { ThemeToggle } from './ui/components/theme-toggle'
 import { cn } from './ui/lib/cn'
 
@@ -96,7 +96,7 @@ export function App() {
             {counts.off ? <Badge variant="neutral">{t('dash.countOff', { count: counts.off })}</Badge> : null}
           </span>
           <ThemeToggle onChrome={false} />
-          <LocaleToggle onChrome={false} />
+          <LanguageMenu onChrome={false} />
         </div>
       }
     >
@@ -213,11 +213,17 @@ function age(secs: number) {
   return i18n.t('dash.hoursAgo', { n: Math.floor(secs / 3600) })
 }
 
+/** What the last check found, in the reader's language: by code, else the server's English text. */
+function finding(status: ServiceStatus): string | null {
+  const key = `checks.${status.code}`
+  return status.code && i18n.exists(key) ? i18n.t(key, { ...status.params, detail: status.detail }) : status.detail
+}
+
 function ServiceCard({ service: s, status, now }: { service: ServiceInfo; status: ServiceStatus | null; now: number }) {
   const { t } = useTranslation()
   const state = s.checked ? (status?.state ?? 'pending') : null
   const title = status
-    ? `${status.detail ?? t('dash.notChecked')} · ${t('dash.checked', { age: status.checked_at ? age(Math.max(0, now - status.checked_at)) : t('dash.never') })}`
+    ? `${finding(status) ?? t('dash.notChecked')} · ${t('dash.checked', { age: status.checked_at ? age(Math.max(0, now - status.checked_at)) : t('dash.never') })}`
     : undefined
 
   const body = (

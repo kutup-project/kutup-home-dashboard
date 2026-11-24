@@ -44,6 +44,20 @@ export const en = {
     noData: '{{time}}: no data',
     hourUp: '{{time}}: {{percent}}% up',
   },
+  // One entry per code a check can report (Finding::new in src/checker.rs); a test there
+  // checks this list against the server source. Lower case: they follow a service's state.
+  checks: {
+    http_status: 'HTTP {{status}}',
+    port_open: 'port open',
+    timeout: 'timeout',
+    connection_refused: 'connection refused',
+    host_unreachable: 'host unreachable',
+    network_unreachable: 'network unreachable',
+    connection_failed: 'connection failed',
+    tls_certificate: 'TLS certificate error',
+    request_failed: 'request failed',
+    not_checked: 'not checked',
+  },
 }
 
 type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> }

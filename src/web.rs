@@ -123,7 +123,12 @@ struct ServiceStatus {
     state: &'static str,
     latency_ms: Option<i64>,
     checked_at: Option<i64>,
+    /// English wording of what the last check found ("HTTP 200", "timeout")
     detail: Option<String>,
+    /// Stable code of that finding, translated by the web interface; None for older rows
+    code: Option<String>,
+    /// Named values for the translation (`{"status": 503}`)
+    params: Option<serde_json::Value>,
     uptime_24h: Option<f64>,
     hourly: Vec<Option<f64>>,
 }
@@ -154,6 +159,8 @@ async fn api_status(State(st): State<AppState>) -> impl IntoResponse {
                 latency_ms: cur.latency_ms,
                 checked_at: cur.checked_at,
                 detail: cur.detail,
+                code: cur.code,
+                params: cur.params,
                 uptime_24h: cur.uptime_24h,
                 hourly: cur.hourly,
             };
