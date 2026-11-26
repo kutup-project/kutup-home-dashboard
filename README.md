@@ -1,4 +1,19 @@
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png" />
+  <img src="docs/screenshots/dashboard.png" alt="Kutup Home dashboard: service cards with uptime history" width="900" />
+</picture>
+
 # kutup-home
+
+**A start page for a home lab: every service as a card with a live status dot, latency and 24-hour uptime history.**
+
+![Rust](https://img.shields.io/badge/Rust-1.94-000000?logo=rust) ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react) ![TypeScript](https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript) ![SQLite](https://img.shields.io/badge/SQLite-embedded-003B57?logo=sqlite) ![License](https://img.shields.io/badge/License-AGPL--3.0--only-green)
+
+</div>
+
+---
 
 A small self-hosted start page for a home lab: your services as cards, each with a live up/down
 dot, latency, 24 h uptime and an hourly history bar. Results are stored in SQLite.
@@ -181,4 +196,4 @@ node scripts/third-party-licenses.mjs
 
 **AGPL-3.0-only** — Copyright (c) 2026 Alperen Albayrak. See [LICENSE](LICENSE).
 
-The Kutup name and logo are not granted by the AGPL; see [TRADEMARK.md](https://github.com/kutupbt/kutup/blob/main/TRADEMARK.md) in the main repository.
+The Kutup names and the three-diamond mark are not granted by the AGPL; see [TRADEMARK.md](TRADEMARK.md).
