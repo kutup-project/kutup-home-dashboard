@@ -19,12 +19,12 @@ A small self-hosted start page for a home lab: your services as cards, each with
 dot, latency, 24 h uptime and an hourly history bar. Results are stored in SQLite.
 
 It is part of **Kutup Home**, a set of self-hosted apps by the author of
-[Kutup](https://github.com/kutupbt/kutup). Each app can be used alone, and so can this one: it
+[Kutup](https://github.com/kutup-project/kutup). Each app can be used alone, and so can this one: it
 needs nothing from the others. The repository is called `kutup-home-dashboard`; the program, its
 package and its paths are called `kutup-home`.
 
 > **Status:** the dashboard was folded into
-> [kutup-home-account](https://github.com/kutupbt/kutup-home-account) (`src/dashboard.rs`), where
+> [kutup-home-account](https://github.com/kutup-project/kutup-home-account) (`src/dashboard.rs`), where
 > it is shown after Kutup sign-in and filtered by the viewer's groups. This repository is kept as
 > the standalone version, without sign-in. It is kept working, but gets no new features.
 > Version 0.1.0; there are no packaged releases, build it from source.
