@@ -17,8 +17,25 @@ use tokio::signal::unix::{SignalKind, signal};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
+const USAGE: &str = "usage: kutup-home [CONFIG]
+       kutup-home --help | --version
+
+CONFIG defaults to $KUTUP_HOME_CONFIG, then /etc/kutup-home/config.toml.";
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    match std::env::args_os().nth(1).as_deref().and_then(std::ffi::OsStr::to_str) {
+        Some("-h" | "--help") => {
+            println!("{USAGE}");
+            return Ok(());
+        }
+        Some("-V" | "--version") => {
+            println!("kutup-home {}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        _ => {}
+    }
+
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()

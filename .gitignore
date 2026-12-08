@@ -5,3 +5,6 @@
 /config.toml
 node_modules/
 /web/dist/
+/target-musl
+/dist
+/release

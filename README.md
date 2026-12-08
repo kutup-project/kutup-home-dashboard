@@ -27,7 +27,7 @@ package and its paths are called `kutup-home`.
 > [kutup-home-account](https://github.com/kutup-project/kutup-home-account) (`src/dashboard.rs`), where
 > it is shown after Kutup sign-in and filtered by the viewer's groups. This repository is kept as
 > the standalone version, without sign-in. It is kept working, but gets no new features.
-> Version 0.1.0; there are no packaged releases, build it from source.
+> Version 0.1.0.
 
 - **Static frontend** (`web/`): React 18 + strict TypeScript + Vite, with Kutup's UI kit
   (IBM Plex, design tokens, Radix components, AppShell). Light/Dark/System, works on phones.
@@ -44,8 +44,9 @@ package and its paths are called `kutup-home`.
 src/         Rust API (main, config, checker, db, web)
 migrations/  SQLite schema (embedded)
 web/         static frontend (pnpm)
-deploy/      systemd unit
-scripts/     generator for THIRD-PARTY-LICENSES
+deploy/      systemd unit, image of the releases, compose example
+scripts/     release build (build-dist.sh), generator for THIRD-PARTY-LICENSES
+install.sh   installer for Linux with systemd
 ```
 
 ## Requirements
@@ -74,6 +75,10 @@ Checks: `cargo test`, `cargo clippy --all-targets`, `pnpm -C web typecheck`.
 
 ## Build
 
+`scripts/build-dist.sh . dist` builds both parts in Docker (static, musl) and collects
+everything an installation needs in `dist/`; the release workflow and `install.sh` use it.
+Without it:
+
 ```sh
 pnpm -C web install --frozen-lockfile && pnpm -C web build    # frontend: web/dist/
 cargo build --release                                         # target/release/kutup-home
@@ -83,7 +88,36 @@ cargo build --release --target x86_64-unknown-linux-musl
 
 ## Deploy (Debian / systemd)
 
-After the build above, as root in the repository:
+On Linux with systemd (x86-64 or ARM64), as root. The latest release, a static binary and the
+frontend, checked against its SHA-256:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kutup-project/kutup-home-dashboard/main/install.sh | sudo sh
+```
+
+Or from a clone, which builds the checked-out commit in Docker (nothing else is needed):
+
+```sh
+git clone https://github.com/kutup-project/kutup-home-dashboard
+cd kutup-home-dashboard
+sudo ./install.sh                 # sudo ./install.sh --release   installs the latest release instead
+```
+
+A first install puts the files in place and enables the service without starting it. Then:
+
+```sh
+"${EDITOR:-vi}" /etc/kutup-home/config.toml     # your groups and services
+systemctl start kutup-home
+curl -s localhost:8080/healthz            # ok
+```
+
+Running the installer again upgrades: it stops the service, backs up the database to
+`/var/backups/kutup-home/`, replaces the program and the frontend, and starts the service
+again. It never overwrites `config.toml` or the unit file; the shipped versions are kept in
+`/usr/local/share/kutup-home/` for comparison. A specific release:
+`... | sudo sh -s -- --release v0.1.0`.
+
+By hand, after the build above, as root in the repository:
 
 ```sh
 install -m 755 target/x86_64-unknown-linux-musl/release/kutup-home /usr/local/bin/kutup-home
@@ -102,8 +136,28 @@ anyone who can reach the port sees the service names and addresses.
 **Backup and upgrade:** the cards come from the config file, so that is the file to back up. The
 database (`db`) holds only the check history of the last `retention_days` days; to keep it, copy
 `kutup-home.db` while the service is stopped (or use `sqlite3 kutup-home.db ".backup copy.db"`
-while it runs). Without it the dashboard starts with an empty history. To upgrade, build again,
-replace the binary and the `web` directory and restart; schema changes are applied at start.
+while it runs). Without it the dashboard starts with an empty history. To upgrade, run
+`install.sh` again; by hand, build again, replace the binary and the `web` directory and
+restart. Schema changes are applied at start.
+
+### Docker
+
+Images for linux/amd64 and linux/arm64 are published with each release:
+`ghcr.io/kutup-project/kutup-home-dashboard:<version>` (and `:latest`). They are distroless and
+run unprivileged; the configuration is mounted at `/etc/kutup-home/config.toml` and the
+database lives in the volume `/var/lib/kutup-home`. The listen address and paths in
+`config.example.toml` already fit the image. With
+[`deploy/compose/compose.yaml`](deploy/compose/compose.yaml):
+
+```sh
+mkdir kutup-home && cd kutup-home
+curl -fsSLO https://raw.githubusercontent.com/kutup-project/kutup-home-dashboard/main/deploy/compose/compose.yaml
+curl -fsSL -o config.toml https://raw.githubusercontent.com/kutup-project/kutup-home-dashboard/main/config.example.toml
+"${EDITOR:-vi}" config.toml        # your groups and services
+docker compose up -d
+```
+
+`docker build -t kutup-home .` builds the same image from source.
 
 ## API
 
@@ -119,7 +173,7 @@ when `static_dir` is not set.
 ## Config
 
 `kutup-home [CONFIG]`: the config file is the first argument, else `$KUTUP_HOME_CONFIG`, else
-`/etc/kutup-home/config.toml`. Unknown keys are refused at start. A complete example:
+`/etc/kutup-home/config.toml`. `kutup-home --version` prints the version. Unknown keys are refused at start. A complete example:
 [`config.example.toml`](config.example.toml).
 
 | Key | Default | |

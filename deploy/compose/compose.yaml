@@ -1,0 +1,20 @@
+# kutup-home with Docker Compose. Next to this file, a config.toml made from config.example.toml
+# (also in the image: /usr/share/doc/kutup-home/): its listen address and paths already fit the
+# image; put in your groups and services. Then:
+#   docker compose up -d
+# There is no sign-in: put koru (https://github.com/koru-project/koru) or a VPN in front.
+services:
+  home:
+    image: ghcr.io/kutup-project/kutup-home-dashboard:0.1.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - ./config.toml:/etc/kutup-home/config.toml:ro
+      - data:/var/lib/kutup-home
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+volumes:
+  data:
